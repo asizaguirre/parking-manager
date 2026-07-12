@@ -1,34 +1,55 @@
 const express = require('express');
 const cors = require('cors');
+const Datastore = require('nedb-promises');
+const axios = require('axios');
 require('dotenv').config();
 
 const app = express();
+const db = Datastore.create({ filename: 'backend/dados.db', autoload: true });
+
 app.use(cors());
 app.use(express.json());
 app.use(express.static('public'));
 
-// Agente Simulado (funciona sem Ollama)
 app.post('/api/chat', async (req, res) => {
-  const { message } = req.body;
-  const lowerMsg = message.toLowerCase();
+  const { message, userId } = req.body;
+  const ollamaUrl = process.env.OLLAMA_URL || 'http://127.0.0.1:11434';
+  const modelName = process.env.OLLAMA_MODEL || 'llama3.2:3b';
+  
+  try {
+    console.log(`[Backend] Enviando para o Ollama (${ollamaUrl}): "${message}"`);
+    
+    const response = await axios.post(`${ollamaUrl}/api/chat`, {
+      model: modelName,
+      messages: [{ role: 'user', content: message }],
+      stream: false
+    }, {
+      headers: { 
+        'Content-Type': 'application/json',
+        'ngrok-skip-browser-warning': 'true'
+      },
+      timeout: 90000
+    });
 
-  let reply = "Olá! Sou o Alexandre, gestor do EstacionaFácil. Como posso te ajudar hoje?";
-
-  if (lowerMsg.includes("vaga") || lowerMsg.includes("alugar")) {
-    reply = "Ótimo! Temos vagas cobertas a partir de R$ 290/mês. Quer que eu te mostre as opções disponíveis? Posso te enviar fotos e o contrato.";
-  } 
-  else if (lowerMsg.includes("lavar") || lowerMsg.includes("lava")) {
-    reply = "Perfeito! Pacote lava-rápido semanal sai por R$ 89. Quer incluir no pacote da vaga?";
-  } 
-  else if (lowerMsg.includes("preço") || lowerMsg.includes("quanto")) {
-    reply = "Temos planos a partir de R$ 290 (coberta). Qual tipo de vaga você prefere?";
-  } 
-  else if (lowerMsg.includes("olá") || lowerMsg.includes("oi")) {
-    reply = "Olá! Que bom te ver por aqui. Em que posso te ajudar hoje?";
+    const reply = response.data.message?.content || "Sem resposta do modelo.";
+    
+    let userRecord = await db.findOne({ userId });
+    if (!userRecord) userRecord = { userId, history: [] };
+    
+    userRecord.history.push({ user: message, bot: reply });
+    await db.update({ userId }, userRecord, { upsert: true });
+    
+    res.json({ reply });
+  } catch (error) {
+    console.error("[Backend Erro]: Falha na comunicação.");
+    if (error.response) {
+      console.error(`Status: ${error.response.status}`);
+    } else {
+      console.error("Erro:", error.message);
+    }
+    res.json({ reply: "Erro de conexão com o cérebro da IA." });
   }
-
-  res.json({ reply });
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`Servidor rodando na porta ${PORT} - Modo Simulado`));
+app.listen(PORT, () => console.log(`Servidor rodando localmente na porta ${PORT}`));

@@ -1,34 +1,37 @@
 async function sendMessage() {
-  const input = document.getElementById('userInput');
-  const message = input.value.trim();
-  if (!message) return;
-
-  addMessage('user', message);
+  const input = document.getElementById('userInput') || document.getElementById('messageInput');
+  const messagesDiv = document.getElementById('messages');
+  
+  if (!input || !messagesDiv) return;
+  const text = input.value.trim();
+  if (!text) return;
+  
+  messagesDiv.innerHTML += `<p><strong>Você:</strong> ${text}</p>`;
   input.value = '';
-
+  messagesDiv.scrollTop = messagesDiv.scrollHeight;
+  
   try {
-    const res = await fetch('/api/chat', {
+    const response = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message, userId: 'user1' })
+      body: JSON.stringify({ message: text, userId: 'usuario_local' })
     });
-    const data = await res.json();
-    addMessage('bot', data.reply);
-  } catch (e) {
-    addMessage('bot', 'Erro de conexão com o servidor.');
+    const data = await response.json();
+    messagesDiv.innerHTML += `<p><strong>Agente:</strong> ${data.reply}</p>`;
+  } catch (error) {
+    messagesDiv.innerHTML += `<p style="color:red;"><strong>Erro:</strong> Falha na comunicação.</p>`;
   }
+  messagesDiv.scrollTop = messagesDiv.scrollHeight;
 }
 
-function addMessage(sender, text) {
-  const messages = document.getElementById('messages');
-  const div = document.createElement('div');
-  div.style.margin = '8px 0';
-  div.style.padding = '8px';
-  div.style.borderRadius = '8px';
-  div.style.maxWidth = '80%';
-  div.style.background = sender === 'user' ? '#dcf8c6' : '#f1f1f1';
-  div.style.marginLeft = sender === 'user' ? 'auto' : '0';
-  div.textContent = text;
-  messages.appendChild(div);
-  messages.scrollTop = messages.scrollHeight;
-}
+document.addEventListener('DOMContentLoaded', () => {
+  const input = document.getElementById('userInput') || document.getElementById('messageInput');
+  if (input) {
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        sendMessage();
+      }
+    });
+  }
+});
